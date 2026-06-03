@@ -1,0 +1,215 @@
+function sistema_misturador()
+    % =========================================================================
+    % INTERFACE GRÁFICA PROGRAMÁTICA - MISTURADOR DE ÁGUA (MATLAB R2008a)
+    % =========================================================================
+    
+    % Variáveis de Escopo Global do Sistema (Compartilhadas entre as funções)
+    stop_flag = 1;
+    daDfi = []; daDf65 = [];
+    ItmLit31Ai = []; ItmFy31Ao = []; ItmLigaBBA1 = []; ItmDesligaBBA1 = []; ItmCalaSirene = [];
+
+    % --- 1. CRIANDO A JANELA PRINCIPAL (FIGURE) ---
+    hFig = figure('Units', 'pixels', ...
+                  'Position', [100, 100, 850, 600], ...
+                  'Name', 'Controle de Nível - Misturador de Água', ...
+                  'NumberTitle', 'off', ...
+                  'MenuBar', 'none', ...
+                  'Color', [0.8 0.8 0.8]);
+
+    % --- 2. CRIANDO OS COMPONENTES VISUAIS (UI CONTROLS) ---
+    
+    % Painel Esquerdo: Animação do Tanque e Status da Bomba
+    hAxesTanque = axes('Parent', hFig, 'Units', 'pixels', 'Position', [40, 320, 140, 240]);
+    inicializar_tanque();
+    
+    hBtnLigar = uicontrol('Parent', hFig, 'Style', 'pushbutton', 'String', 'Ligar Bomba', ...
+                          'Position', [40, 250, 140, 35], 'Callback', @pb_ligarbomba_Callback);
+                      
+    hBtnDesligar = uicontrol('Parent', hFig, 'Style', 'pushbutton', 'String', 'Desligar Bomba', ...
+                             'Position', [40, 200, 140, 35], 'Callback', @pb_desligarbomba_Callback);
+                         
+    hTxtBombaStatus = uicontrol('Parent', hFig, 'Style', 'text', 'String', 'Bomba 1', ...
+                                'Position', [40, 140, 140, 35], 'BackgroundColor', [0 1 0], ...
+                                'ForegroundColor', 'w', 'FontWeight', 'bold', 'FontSize', 12);
+
+    % Painel Central Superior: Leituras e SetPoint
+    uicontrol('Parent', hFig, 'Style', 'text', 'String', 'Set Point [%]', 'Position', [210, 540, 100, 20], 'BackgroundColor', [0.8 0.8 0.8], 'HorizontalAlignment', 'right', 'FontSize', 10);
+    hEditSP = uicontrol('Parent', hFig, 'Style', 'edit', 'String', '68', 'Position', [320, 540, 80, 25], 'BackgroundColor', 'w', 'FontSize', 10);
+    
+    uicontrol('Parent', hFig, 'Style', 'text', 'String', 'Nível [%]', 'Position', [210, 500, 100, 20], 'BackgroundColor', [0.8 0.8 0.8], 'HorizontalAlignment', 'right', 'FontSize', 10);
+    hTxtNivel = uicontrol('Parent', hFig, 'Style', 'text', 'String', '0.000', 'Position', [320, 500, 80, 25], 'BackgroundColor', 'k', 'ForegroundColor', [0 1 0], 'FontWeight', 'bold', 'FontSize', 11);
+    
+    uicontrol('Parent', hFig, 'Style', 'text', 'String', 'Válvula [%]', 'Position', [210, 460, 100, 20], 'BackgroundColor', [0.8 0.8 0.8], 'HorizontalAlignment', 'right', 'FontSize', 10);
+    hTxtValvula = uicontrol('Parent', hFig, 'Style', 'text', 'String', '0.000', 'Position', [320, 460, 80, 25], 'BackgroundColor', 'k', 'ForegroundColor', 'y', 'FontWeight', 'bold', 'FontSize', 11);
+
+    % Painel Superior Direito: Comando do Loop
+    hBtnIniciar = uicontrol('Parent', hFig, 'Style', 'pushbutton', 'String', 'Iniciar', ...
+                            'Position', [430, 525, 90, 40], 'FontSize', 11, 'FontWeight', 'bold', 'Callback', @pb_iniciar_Callback);
+                        
+    hBtnSair = uicontrol('Parent', hFig, 'Style', 'pushbutton', 'String', 'Sair', ...
+                         'Position', [540, 525, 90, 40], 'FontSize', 11, 'FontWeight', 'bold', 'Callback', @pb_sair_Callback);
+                     
+    hBtnCalaSirene = uicontrol('Parent', hFig, 'Style', 'pushbutton', 'String', 'Cala Sirene', ...
+                               'Position', [430, 475, 200, 30], 'Callback', @pb_calasirene_Callback);
+
+    % Painel de Parâmetros PID
+    hPanelPID = uipanel('Parent', hFig, 'Title', 'Controle PID', 'Units', 'pixels', 'Position', [660, 430, 150, 140], 'BackgroundColor', [0.8 0.8 0.8]);
+    
+    uicontrol('Parent', hPanelPID, 'Style', 'text', 'String', 'Kp', 'Position', [10, 85, 30, 20], 'BackgroundColor', [0.8 0.8 0.8]);
+    hEditKp = uicontrol('Parent', hPanelPID, 'Style', 'edit', 'String', '70', 'Position', [50, 85, 70, 25], 'BackgroundColor', 'w');
+    
+    uicontrol('Parent', hPanelPID, 'Style', 'text', 'String', 'Ki', 'Position', [10, 50, 30, 20], 'BackgroundColor', [0.8 0.8 0.8]);
+    hEditKi = uicontrol('Parent', hPanelPID, 'Style', 'edit', 'String', '0.1', 'Position', [50, 50, 70, 25], 'BackgroundColor', 'w');
+    
+    uicontrol('Parent', hPanelPID, 'Style', 'text', 'String', 'Kd', 'Position', [10, 15, 30, 20], 'BackgroundColor', [0.8 0.8 0.8]);
+    hEditKd = uicontrol('Parent', hPanelPID, 'Style', 'edit', 'String', '20', 'Position', [50, 15, 70, 25], 'BackgroundColor', 'w');
+
+    % Gráfico de Tendência (Eixo Principal)
+    hAxesGrafico = axes('Parent', hFig, 'Units', 'pixels', 'Position', [220, 50, 590, 340], 'Color', 'k');
+    grid(hAxesGrafico, 'on');
+
+    % =========================================================================
+    % LÓGICA DE FUNÇÕES AUXILIARES E CALLBACKS (NESTED FUNCTIONS)
+    % =========================================================================
+    
+    function inicializar_tanque()
+        set(hAxesTanque, 'XTick', [], 'YTick', [], 'Visible', 'off');
+        xlim(hAxesTanque, [0 1]); ylim(hAxesTanque, [0 100]);
+        rectangle('Parent', hAxesTanque, 'Position', [0, 0, 1, 100], 'Curvature', [0.2, 0.2], 'EdgeColor', [0.2 0.2 0.2], 'LineWidth', 2);
+    end
+
+    function atualizar_animacao_tanque(nivel)
+        cla(hAxesTanque);
+        inicializar_tanque();
+        if nivel > 0
+            % Desenha a água subindo dentro do tanque baseado no PV
+            rectangle('Parent', hAxesTanque, 'Position', [0, 0, 1, nivel], 'Curvature', [0.1, 0.1], 'FaceColor', [0 0.4 0.9], 'EdgeColor', 'none');
+        end
+        text(0.5, 50, sprintf('%.2f %%', nivel), 'Parent', hAxesTanque, 'HorizontalAlignment', 'center', 'Color', 'w', 'FontWeight', 'bold', 'FontSize', 11);
+    end
+
+    % --- Callback do Botão INICIAR ---
+    function pb_iniciar_Callback(src, event)
+        if stop_flag == 0
+            return; % Já está rodando
+        end
+        stop_flag = 0;
+        set(hBtnIniciar, 'BackgroundColor', [0.6 1 0.6], 'String', 'Rodando...');
+
+        % Conexão OPC DA
+        try
+            daDfi = opcda('164.41.17.129', 'Smar.DfiOleServer.0');
+            daDf65 = opcda('164.41.17.129', 'Smar.DF65Server.1');
+            connect(daDfi);
+            connect(daDf65);
+            
+            grp1 = addgroup(daDfi, 'Analoga');
+            grp2 = addgroup(daDf65, 'Discreta');
+            
+            ItmLit31Ai     = additem(grp1, 'LIT-31_AI1.PV.VALUE', 'single'); 
+            ItmFy31Ao      = additem(grp1, 'FY-31_AO1.OUT.VALUE', 'single'); 
+            ItmLigaBBA1    = additem(grp2, 'PD3.A.000.01', 'int8');        
+            ItmDesligaBBA1 = additem(grp2, 'PD3.A.000.02', 'int8');     
+            ItmCalaSirene  = additem(grp2, 'PD3.A.001.06', 'int8');
+        catch ME
+            errordlg(['Erro de Comunicação OPC: ' ME.message]);
+            set(hBtnIniciar, 'BackgroundColor', [0.94 0.94 0.94], 'String', 'Iniciar');
+            stop_flag = 1;
+            return;
+        end
+
+        % Parâmetros do PID
+        erro_integral = 0;
+        erro_anterior = 0;
+        dt = 1; 
+
+        tempo = []; dados_nivel = []; dados_sp = []; dados_valvula = [];
+        tic;
+
+        % Loop em Tempo Real
+        while stop_flag == 0
+            try
+                % Coleta valores numéricos digitados na tela usando get padrão R2008a
+                SP = str2double(get(hEditSP, 'String'));
+                Kp = str2double(get(hEditKp, 'String'));
+                Ki = str2double(get(hEditKi, 'String'));
+                Kd = str2double(get(hEditKd, 'String'));
+                
+                % Leitura da planta
+                leitura = read(ItmLit31Ai);
+                PV = leitura.Value;
+                
+                % Algoritmo de Controle PID
+                erro = SP - PV;
+                erro_integral = erro_integral + (erro * dt);
+                derivada = (erro - erro_anterior) / dt;
+                
+                MV = (Kp * erro) + (Ki * erro_integral) + (Kd * derivada);
+                
+                % Anti-Windup / Saturação da Válvula
+                if MV > 100, MV = 100; elseif MV < 0, MV = 0; end
+                erro_anterior = erro;
+                
+                % Escrita para o Atuador
+                write(ItmFy31Ao, MV);
+                
+                % Atualiza Displays de Texto
+                set(hTxtNivel, 'String', num2str(PV, '%.3f'));
+                set(hTxtValvula, 'String', num2str(MV, '%.3f'));
+                
+                % Atualiza a animação visual do tanque
+                atualizar_animacao_tanque(PV);
+                
+                % Histórico do Gráfico
+                t_atual = toc;
+                tempo = [tempo, t_atual];
+                dados_nivel = [dados_nivel, PV];
+                dados_sp = [dados_sp, SP];
+                dados_valvula = [dados_valvula, MV];
+                
+                if length(tempo) > 60
+                    tempo = tempo(end-59:end);
+                    dados_nivel = dados_nivel(end-59:end);
+                    dados_sp = dados_sp(end-59:end);
+                    dados_valvula = dados_valvula(end-59:end);
+                end
+                
+                % Plotagem no gráfico preto (Estilo Scada)
+                plot(hAxesGrafico, tempo, dados_nivel, 'g-', 'LineWidth', 2);
+                hold(hAxesGrafico, 'on');
+                plot(hAxesGrafico, tempo, dados_sp, 'r--', 'LineWidth', 1.5);
+                plot(hAxesGrafico, tempo, dados_valvula, 'y-', 'LineWidth', 1);
+                hold(hAxesGrafico, 'off');
+                
+                set(hAxesGrafico, 'Color', 'k', 'XColor', 'w', 'YColor', 'w');
+                grid(hAxesGrafico, 'on');
+                legend(hAxesGrafico, 'Nível (PV)', 'SetPoint (SP)', 'Válvula (MV)', 'Color', 'k', 'TextColor', 'w');
+                
+                drawnow;
+            catch
+                % Ignora pequenos erros de timeout de rede temporários
+            end
+            pause(dt);
+        end
+    end
+
+    % --- Callback do Botão SAIR ---
+    function pb_sair_Callback(src, event)
+        stop_flag = 1;
+        try opcreset; catch, end
+        close(hFig);
+    end
+
+    % --- Callbacks das Tags de Comando do CLP ---
+    function pb_ligarbomba_Callback(src, event)
+        try write(ItmLigaBBA1, 1); catch, end
+    end
+
+    function pb_desligarbomba_Callback(src, event)
+        try write(ItmDesligaBBA1, 1); catch, end
+    end
+
+    function pb_calasirene_Callback(src, event)
+        try write(ItmCalaSirene, 1); catch, end
+    end
+end
